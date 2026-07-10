@@ -1,0 +1,127 @@
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Market Structure Pro v3 — All-in-One
+  Version 3.0 | Pine Script v6
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+5 indikator dalam 1 chart dengan Confluence Score
+untuk konfirmasi entry yang lebih akurat.
+
+═══════════════════════════════════════════════
+  KOMPONEN
+═══════════════════════════════════════════════
+
+1. MARKET STRUCTURE
+   • BOS (Break of Structure) — garis hijau/merah
+   • CHoCH (Change of Character) — garis kuning
+   • HH / HL / LH / LL labels
+   • BUY / SELL arrows
+
+2. SPIKE DETECTION
+   • Parameter sesuai Spike Detector 1.02
+   • ▲ SPIKE hijau (bullish) / ▼ SPIKE merah (bearish)
+
+3. ZIGZAG DUPLEX
+   • Slow (42) + Fast (6) period
+   • Garis zigzag + titik ● + panah ▲▼
+
+4. FAIR VALUE GAP (FVG)
+   • Kotak hijau (bullish) / kotak merah (bearish)
+   • Auto-remove saat mitigated
+
+5. ORDER BLOCK (OB)
+   • Kotak biru (bullish) / kotak ungu (bearish)
+   • Zona institusional / smart money
+
+6. VOLUME IMBALANCE
+   • Diamond ◆ hijau/merah
+   • Background tint saat high volume
+
+7. CONFLUENCE SCORE
+   • Skor 0-5 dari semua komponen
+   • Background glow saat 4+ sinyal searah
+   • Dashboard + strength stars
+
+═══════════════════════════════════════════════
+  CARA PAKAI
+═══════════════════════════════════════════════
+
+ENTRY BUY (minimal 3/5 konfirmasi):
+  ✅ BUY label / BOS bullish / CHoCH bullish
+  ✅ ▲ SPIKE di zona bawah
+  ✅ Harga di zona FVG hijau atau OB biru
+  ✅ High volume bullish (opsional)
+  ✅ Background biru menyala = HIGH CONF
+
+ENTRY SELL (minimal 3/5 konfirmasi):
+  ✅ SELL label / BOS bearish / CHoCH bearish
+  ✅ ▼ SPIKE di zona atas
+  ✅ Harga di zona FVG merah atau OB ungu
+  ✅ High volume bearish (opsional)
+  ✅ Background merah menyala = HIGH CONF
+
+EXIT:
+  • TP: Swing high/low berikutnya
+  • SL: Di luar zona FVG/OB + buffer ATR
+
+JANGAN TRADE jika confluence < 3/5.
+
+═══════════════════════════════════════════════
+  SETTING PER TIMEFRAME
+═══════════════════════════════════════════════
+
+SCALPING (M1-M5):
+  Swing Period = 3 | Spike Period = 5
+  Spike Otstup = 20% | ZZ Slow = 20 | Fast = 4
+  HTF Filter = ON (H1) | Confirm Bars = 1
+
+DAY TRADING (M15-H1):
+  Swing Period = 5 | Spike Period = 9
+  Spike Otstup = 30% | ZZ Slow = 42 | Fast = 6
+  HTF Filter = ON (H4) | Confirm Bars = 1
+
+SWING (H4-D1):
+  Swing Period = 7 | Spike Period = 14
+  Spike Otstup = 40% | ZZ Slow = 55 | Fast = 12
+  HTF Filter = ON (D1) | Confirm Bars = 2
+
+═══════════════════════════════════════════════
+  CONFLUENCE SCORE
+═══════════════════════════════════════════════
+
+  5/5 ★★★★★ → Full lot | SL ketat
+  4/5 ★★★★☆ → 75% lot  | SL normal
+  3/5 ★★★☆☆ → 50% lot  | SL lebar
+  <3  ★★☆☆☆ → NO TRADE
+
+═══════════════════════════════════════════════
+  VISUAL GUIDE
+═══════════════════════════════════════════════
+
+  Garis hijau       = BOS Bullish
+  Garis merah       = BOS Bearish
+  Garis kuning      = CHoCH (Reversal)
+  Kotak hijau       = FVG Bullish
+  Kotak merah       = FVG Bearish
+  Kotak biru        = Order Block Bullish
+  Kotak ungu        = Order Block Bearish
+  ▲ SPIKE hijau     = Bullish Spike
+  ▼ SPIKE merah     = Bearish Spike
+  Diamond ◆         = High Volume
+  Background glow   = 4+ Confluence
+
+═══════════════════════════════════════════════
+  NOTES
+═══════════════════════════════════════════════
+
+  • Semua komponen bisa ON/OFF di settings
+  • Gunakan HTF Filter untuk filter arah trend
+  • Rekomendasi pair: XAUUSD, EURUSD, GBPUSD
+  • Rekomendasi TF: M15, H1, H4
+  • Tidak repaint (anti-repaint confirm bars)
+  • Volume forex menggunakan tick volume
+
+  Selalu gunakan Risk Management.
+  Maksimal risk 2% per trade.
+  Indikator adalah alat bantu, bukan jaminan profit.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

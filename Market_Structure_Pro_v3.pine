@@ -1,0 +1,724 @@
+//@version=6
+indicator("Market Structure Pro v3 - All-in-One", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=500)
+
+// ╔═══════════════════════════════════════════════════════════════╗
+// ║  A. MARKET STRUCTURE INPUTS                                    ║
+// ╚═══════════════════════════════════════════════════════════════╝
+period        = input.int(5, "Swing Period (L/R)", minval=1, group="Swing")
+confirmBars   = input.int(1, "Confirm Bars (Anti-Repaint)", minval=0, maxval=5, group="Swing",
+     tooltip="Tunda sinyal breakout N bar setelah close")
+
+useStrict     = input.bool(true, "Enable Strict Swing", group="Strict Swing")
+minAtrMult    = input.float(0.5, "Min Swing Size (xATR)", step=0.1, minval=0.1, group="Strict Swing")
+minRetracePct = input.float(20.0, "Min Retracement %", minval=5.0, maxval=100.0, step=5.0, group="Strict Swing")
+
+useHTF        = input.bool(false, "Enable HTF Filter", group="HTF Trend")
+htfRes        = input.timeframe("60", "HTF Timeframe", group="HTF Trend")
+htfMethod     = input.string("EMA", "HTF Method", options=["EMA","SMA"], group="HTF Trend")
+htfLength     = input.int(200, "HTF MA Length", minval=10, maxval=500, group="HTF Trend")
+
+shiftBars     = input.float(1.5, "Label Distance (xATR)", minval=0.1, step=0.1, group="Display")
+showLabels    = input.bool(true, "Show BUY/SELL", group="Display")
+showStructure = input.bool(true, "Show HH HL LH LL", group="Display")
+showBOS       = input.bool(true, "Show BOS Lines", group="Display")
+showCHoCH     = input.bool(true, "Show CHoCH Lines", group="Display")
+showBOSLabel  = input.bool(true, "Show BOS/CHoCH Text Labels", group="Display")
+
+buyColor      = input.color(color.rgb(30, 144, 255), "Buy/Bullish", group="Colors")
+sellColor     = input.color(color.rgb(220, 20, 60), "Sell/Bearish", group="Colors")
+bosBullColor  = input.color(color.rgb(0, 200, 83), "BOS Bull Line", group="Colors")
+bosBearColor  = input.color(color.rgb(255, 87, 34), "BOS Bear Line", group="Colors")
+chochColor    = input.color(color.rgb(255, 193, 7), "CHoCH Highlight", group="Colors")
+
+bosWidth      = input.int(2, "Line Width", minval=1, maxval=5, group="Style")
+bosStyleInput = input.string("Solid", "Line Style", options=["Solid","Dotted","Dashed"], group="Style")
+fontSizeInput = input.int(10, "Font Size", minval=6, maxval=20, group="Style")
+showTbl       = input.bool(false, "Show Info Table", group="Style")
+
+// ╔═══════════════════════════════════════════════════════════════╗
+// ║  B. SPIKE DETECTION INPUTS                                     ║
+// ╚═══════════════════════════════════════════════════════════════╝
+showSpikes     = input.bool(true, "Enable Spike Detection", group="Spike Detection")
+spikePeriod    = input.int(9, "Period", minval=1, group="Spike Detection")
+spikeOtstup    = input.float(30.0, "Otstup (%)", minval=1.0, maxval=100.0, step=1.0, group="Spike Detection")
+spikeAllBars   = input.int(0, "AllBars (0 = all)", minval=0, group="Spike Detection")
+spikeUpColor   = input.color(color.rgb(0, 230, 118), "Spike Bullish", group="Spike Detection")
+spikeDnColor   = input.color(color.rgb(255, 82, 82), "Spike Bearish", group="Spike Detection")
+spikeSizeInput = input.string("Small", "Arrow Size", options=["Tiny","Small","Normal","Large","Huge"], group="Spike Detection")
+
+// ╔═══════════════════════════════════════════════════════════════╗
+// ║  C. ZIGZAG DUPLEX INPUTS                                       ║
+// ╚═══════════════════════════════════════════════════════════════╝
+showZigZag  = input.bool(true, "Enable ZigZag Duplex", group="ZigZag")
+slowP       = input.int(42, "Slow Period", minval=2, group="ZigZag")
+fastP       = input.int(6, "Fast Period", minval=2, group="ZigZag")
+colUp       = input.color(color.orange, "Swing High Color", group="ZigZag")
+colDn       = input.color(color.aqua, "Swing Low Color", group="ZigZag")
+colLnSlow   = input.color(color.green, "Slow Line Color", group="ZigZag")
+colLnFast   = input.color(color.yellow, "Fast Line Color", group="ZigZag")
+lwSlow      = input.int(2, "Slow Line Width", minval=1, maxval=4, group="ZigZag")
+lwFast      = input.int(1, "Fast Line Width", minval=1, maxval=4, group="ZigZag")
+dotSz       = input.int(8, "Dot Size", minval=4, maxval=20, group="ZigZag")
+showSlowArr = input.bool(true, "Show Slow Arrows", group="ZigZag")
+showFastArr = input.bool(true, "Show Fast Arrows", group="ZigZag")
+arrColBuy   = input.color(color.lime, "Arrow Buy Color", group="ZigZag")
+arrColSell  = input.color(color.red, "Arrow Sell Color", group="ZigZag")
+
+// ╔═══════════════════════════════════════════════════════════════╗
+// ║  D. FAIR VALUE GAP INPUTS                                      ║
+// ╚═══════════════════════════════════════════════════════════════╝
+showFVG       = input.bool(true, "Enable Fair Value Gap", group="Fair Value Gap")
+fvgBullColor  = input.color(#00C853, "Bullish FVG Color", group="Fair Value Gap")
+fvgBearColor  = input.color(#FF1744, "Bearish FVG Color", group="Fair Value Gap")
+fvgMinAtr     = input.float(0.2, "Min Gap Size (xATR)", minval=0.0, step=0.1, group="Fair Value Gap")
+fvgMitigated  = input.bool(true, "Remove Mitigated FVGs", group="Fair Value Gap")
+fvgMaxBoxes   = input.int(50, "Max FVG Boxes", minval=5, maxval=200, group="Fair Value Gap")
+showFVGLabel  = input.bool(true, "Show FVG Text", group="Fair Value Gap")
+
+// ╔═══════════════════════════════════════════════════════════════╗
+// ║  E. ORDER BLOCK INPUTS                                         ║
+// ╚═══════════════════════════════════════════════════════════════╝
+showOB         = input.bool(true, "Enable Order Block", group="Order Block")
+obBullColor    = input.color(#2962FF, "Bullish OB Color", group="Order Block")
+obBearColor    = input.color(#AA00FF, "Bearish OB Color", group="Order Block")
+obAtrMult      = input.float(1.0, "Impulse Size (xATR)", minval=0.5, step=0.1, group="Order Block")
+obMaxLookback  = input.int(10, "OB Lookback Bars", minval=3, maxval=30, group="Order Block")
+obMitigated    = input.bool(true, "Remove Mitigated OBs", group="Order Block")
+obMaxBoxes     = input.int(30, "Max OB Boxes", minval=5, maxval=100, group="Order Block")
+showOBLabel    = input.bool(true, "Show OB Text", group="Order Block")
+
+// ╔═══════════════════════════════════════════════════════════════╗
+// ║  F. VOLUME IMBALANCE INPUTS                                    ║
+// ╚═══════════════════════════════════════════════════════════════╝
+showVol      = input.bool(true, "Enable Volume Imbalance", group="Volume",
+     tooltip="Menggunakan tick volume (forex)")
+volPeriod    = input.int(20, "Volume SMA Period", minval=5, group="Volume")
+volMult      = input.float(1.5, "High Volume Multiplier", minval=1.1, step=0.1, group="Volume")
+volBullColor = input.color(#00E676, "Bull Volume Color", group="Volume")
+volBearColor = input.color(#FF5252, "Bear Volume Color", group="Volume")
+showConfBG   = input.bool(true, "Show Confluence Background", group="Volume",
+     tooltip="Background glow saat 4+ sinyal searah")
+
+// ═══════════════════════════════════════════════════════════════
+//  SETUP
+// ═══════════════════════════════════════════════════════════════
+bosStyle = line.style_solid
+if bosStyleInput == "Dotted"
+    bosStyle := line.style_dotted
+if bosStyleInput == "Dashed"
+    bosStyle := line.style_dashed
+
+labelSize = size.tiny
+if fontSizeInput > 8 and fontSizeInput <= 10
+    labelSize := size.small
+if fontSizeInput > 10 and fontSizeInput <= 12
+    labelSize := size.normal
+if fontSizeInput > 12 and fontSizeInput <= 14
+    labelSize := size.large
+if fontSizeInput > 14
+    labelSize := size.huge
+
+spikeLblSize = size.tiny
+if spikeSizeInput == "Small"
+    spikeLblSize := size.small
+if spikeSizeInput == "Normal"
+    spikeLblSize := size.normal
+if spikeSizeInput == "Large"
+    spikeLblSize := size.large
+if spikeSizeInput == "Huge"
+    spikeLblSize := size.huge
+
+atrVal = ta.atr(14)
+
+// ═══════════════════════════════════════════════════════════════
+//  HTF TREND FILTER
+// ═══════════════════════════════════════════════════════════════
+htfCalc = htfMethod == "EMA" ? ta.ema(close, htfLength) : ta.sma(close, htfLength)
+htfMaSeries = request.security(syminfo.tickerid, htfRes, htfCalc)
+plot(useHTF ? htfMaSeries : na, "HTF MA", color=color.new(color.yellow, 60), linewidth=1)
+htfBull = not useHTF or (useHTF and close > htfMaSeries)
+htfBear = not useHTF or (useHTF and close < htfMaSeries)
+
+// ═══════════════════════════════════════════════════════════════
+//  MARKET STRUCTURE — SWING DETECTION
+// ═══════════════════════════════════════════════════════════════
+rawPh = ta.pivothigh(high, period, period)
+rawPl = ta.pivotlow(low, period, period)
+
+phOk = not useStrict or (na(rawPh) ? false : (high[period] - low[period]) > (atrVal[period] * minAtrMult))
+plOk = not useStrict or (na(rawPl) ? false : (high[period] - low[period]) > (atrVal[period] * minAtrMult))
+
+ph = not na(rawPh) and phOk ? rawPh : na
+pl = not na(rawPl) and plOk ? rawPl : na
+
+var float lastSwingHigh    = na
+var float lastSwingLow     = na
+var int   lastSwingHighBar = na
+var int   lastSwingLowBar  = na
+var float prevSwingHigh    = na
+var float prevSwingLow     = na
+
+if not na(ph)
+    retraceOk = na(lastSwingLow) or (ph - lastSwingLow) >= (lastSwingLow * minRetracePct / 100.0)
+    if retraceOk
+        prevSwingHigh    := lastSwingHigh
+        lastSwingHigh    := ph
+        lastSwingHighBar := bar_index - period
+
+if not na(pl)
+    retraceOk = na(lastSwingHigh) or (lastSwingHigh - pl) >= (lastSwingHigh * minRetracePct / 100.0)
+    if retraceOk
+        prevSwingLow    := lastSwingLow
+        lastSwingLow    := pl
+        lastSwingLowBar := bar_index - period
+
+// ═══════════════════════════════════════════════════════════════
+//  STRUCTURE LABELS (HH HL LH LL)
+// ═══════════════════════════════════════════════════════════════
+if not na(ph) and showStructure
+    tag = na(prevSwingHigh) ? "HH" : ph > prevSwingHigh ? "HH" : "LH"
+    label.new(lastSwingHighBar, lastSwingHigh, tag,
+         style=label.style_label_down, color=color.new(color.black, 75),
+         textcolor=buyColor, size=labelSize, yloc=yloc.price)
+
+if not na(pl) and showStructure
+    tag = na(prevSwingLow) ? "LL" : pl > prevSwingLow ? "HL" : "LL"
+    label.new(lastSwingLowBar, lastSwingLow, tag,
+         style=label.style_label_up, color=color.new(color.black, 75),
+         textcolor=sellColor, size=labelSize, yloc=yloc.price)
+
+// ═══════════════════════════════════════════════════════════════
+//  BREAKOUT — Anti-Repaint
+// ═══════════════════════════════════════════════════════════════
+var int   bias          = 0
+var bool  bullArrowDone = false
+var bool  bearArrowDone = false
+
+useClose     = confirmBars > 0 ? close[confirmBars]     : close
+useClosePrev = confirmBars > 0 ? close[confirmBars + 1] : close[1]
+
+bullBreak = not na(lastSwingHigh) and useClose > lastSwingHigh and useClosePrev <= lastSwingHigh
+bearBreak = not na(lastSwingLow) and useClose < lastSwingLow and useClosePrev >= lastSwingLow
+
+if confirmBars == 0
+    bullBreak := bullBreak and barstate.isconfirmed
+    bearBreak := bearBreak and barstate.isconfirmed
+
+isCHoCHBull = bullBreak and bias == -1
+isCHoCHBear = bearBreak and bias == 1
+isBOSBull   = bullBreak and bias != -1
+isBOSBear   = bearBreak and bias != 1
+
+if bullBreak
+    bias := 1
+    bearArrowDone := false
+if bearBreak
+    bias := -1
+    bullArrowDone := false
+
+// ═══════════════════════════════════════════════════════════════
+//  BOS / CHoCH LINES
+// ═══════════════════════════════════════════════════════════════
+if not na(lastSwingHighBar) and bullBreak
+    if (showBOS and isBOSBull) or (showCHoCH and isCHoCHBull)
+        lineColor = isCHoCHBull ? chochColor : bosBullColor
+        lbl       = isCHoCHBull ? "CHoCH" : "BOS"
+        line.new(lastSwingHighBar, lastSwingHigh, bar_index, lastSwingHigh,
+             color=lineColor, width=bosWidth, style=bosStyle, extend=extend.none)
+        if showBOSLabel
+            midBar = math.round((lastSwingHighBar + bar_index) / 2)
+            label.new(midBar, lastSwingHigh, lbl,
+                 style=label.style_label_down, color=color.new(color.white, 80),
+                 textcolor=lineColor, size=size.tiny)
+
+if not na(lastSwingLowBar) and bearBreak
+    if (showBOS and isBOSBear) or (showCHoCH and isCHoCHBear)
+        lineColor = isCHoCHBear ? chochColor : bosBearColor
+        lbl       = isCHoCHBear ? "CHoCH" : "BOS"
+        line.new(lastSwingLowBar, lastSwingLow, bar_index, lastSwingLow,
+             color=lineColor, width=bosWidth, style=bosStyle, extend=extend.none)
+        if showBOSLabel
+            midBar = math.round((lastSwingLowBar + bar_index) / 2)
+            label.new(midBar, lastSwingLow, lbl,
+                 style=label.style_label_up, color=color.new(color.white, 80),
+                 textcolor=lineColor, size=size.tiny)
+
+// ═══════════════════════════════════════════════════════════════
+//  BUY/SELL ARROWS (Market Structure)
+// ═══════════════════════════════════════════════════════════════
+buyY    = low  - (atrVal * shiftBars)
+sellY   = high + (atrVal * shiftBars)
+buySig  = bullBreak and not bullArrowDone and htfBull
+sellSig = bearBreak and not bearArrowDone and htfBear
+
+if buySig
+    bullArrowDone := true
+    if showLabels
+        label.new(bar_index, buyY, "BUY",
+             style=label.style_label_up, color=buyColor,
+             textcolor=color.white, size=labelSize, yloc=yloc.price)
+
+if sellSig
+    bearArrowDone := true
+    if showLabels
+        label.new(bar_index, sellY, "SELL",
+             style=label.style_label_down, color=sellColor,
+             textcolor=color.white, size=labelSize, yloc=yloc.price)
+
+// ═══════════════════════════════════════════════════════════════
+//  SPIKE DETECTION
+// ═══════════════════════════════════════════════════════════════
+spikeHH    = ta.highest(high[1], spikePeriod)
+spikeLL    = ta.lowest(low[1], spikePeriod)
+spikeRange = spikeHH - spikeLL
+
+spikeUpperZone = spikeHH - (spikeRange * spikeOtstup / 100.0)
+spikeLowerZone = spikeLL + (spikeRange * spikeOtstup / 100.0)
+
+spikeCalcOK = spikeAllBars == 0 or bar_index >= (last_bar_index - spikeAllBars)
+spikeValid  = showSpikes and spikeCalcOK and spikeRange > 0
+
+bullSpike = spikeValid and close <= spikeLowerZone and close > open
+bearSpike = spikeValid and close >= spikeUpperZone and close < open
+
+var int lastSpikeDir = 0
+if bullSpike
+    lastSpikeDir := 1
+if bearSpike
+    lastSpikeDir := -1
+
+if bullSpike
+    label.new(bar_index, low - atrVal * 0.5, "▲ SPIKE",
+         style=label.style_label_up, color=spikeUpColor,
+         textcolor=color.white, size=spikeLblSize, yloc=yloc.price)
+
+if bearSpike
+    label.new(bar_index, high + atrVal * 0.5, "▼ SPIKE",
+         style=label.style_label_down, color=spikeDnColor,
+         textcolor=color.white, size=spikeLblSize, yloc=yloc.price)
+
+// ═══════════════════════════════════════════════════════════════
+//  ZIGZAG DUPLEX — Slow & Fast
+// ═══════════════════════════════════════════════════════════════
+phSlow = showZigZag ? ta.pivothigh(high, slowP, slowP) : na
+plSlow = showZigZag ? ta.pivotlow(low, slowP, slowP) : na
+phFast = showZigZag ? ta.pivothigh(high, fastP, fastP) : na
+plFast = showZigZag ? ta.pivotlow(low, fastP, fastP) : na
+
+// Slow ZigZag State
+var bool  sIsHigh   = true
+var float sPivot    = na
+var int   sPivotBar = na
+
+if not na(phSlow)
+    if sIsHigh
+        if phSlow >= sPivot or na(sPivot)
+            sPivot    := phSlow
+            sPivotBar := bar_index - slowP
+    else
+        if not na(sPivot)
+            line.new(sPivotBar, sPivot, bar_index - slowP, phSlow,
+                 color=colLnSlow, width=lwSlow, style=line.style_solid)
+        sPivot    := phSlow
+        sPivotBar := bar_index - slowP
+        sIsHigh   := true
+
+if not na(plSlow)
+    if not sIsHigh
+        if plSlow <= sPivot or na(sPivot)
+            sPivot    := plSlow
+            sPivotBar := bar_index - slowP
+    else
+        if not na(sPivot)
+            line.new(sPivotBar, sPivot, bar_index - slowP, plSlow,
+                 color=colLnSlow, width=lwSlow, style=line.style_solid)
+        sPivot    := plSlow
+        sPivotBar := bar_index - slowP
+        sIsHigh   := false
+
+// Fast ZigZag State
+var bool  fIsHigh   = true
+var float fPivot    = na
+var int   fPivotBar = na
+
+if not na(phFast)
+    if fIsHigh
+        if phFast >= fPivot or na(fPivot)
+            fPivot    := phFast
+            fPivotBar := bar_index - fastP
+    else
+        if not na(fPivot)
+            line.new(fPivotBar, fPivot, bar_index - fastP, phFast,
+                 color=colLnFast, width=lwFast, style=line.style_solid)
+        fPivot    := phFast
+        fPivotBar := bar_index - fastP
+        fIsHigh   := true
+
+if not na(plFast)
+    if not fIsHigh
+        if plFast <= fPivot or na(fPivot)
+            fPivot    := plFast
+            fPivotBar := bar_index - fastP
+    else
+        if not na(fPivot)
+            line.new(fPivotBar, fPivot, bar_index - fastP, plFast,
+                 color=colLnFast, width=lwFast, style=line.style_solid)
+        fPivot    := plFast
+        fPivotBar := bar_index - fastP
+        fIsHigh   := false
+
+// ZigZag Dots
+plot(showZigZag ? phSlow : na, "SH Slow", color=colUp,
+     style=plot.style_circles, linewidth=dotSz, offset=-slowP)
+plot(showZigZag ? plSlow : na, "SL Slow", color=colDn,
+     style=plot.style_circles, linewidth=dotSz, offset=-slowP)
+plot(showZigZag ? phFast : na, "SH Fast", color=color.new(colUp, 30),
+     style=plot.style_circles, linewidth=math.max(dotSz - 3, 3), offset=-fastP)
+plot(showZigZag ? plFast : na, "SL Fast", color=color.new(colDn, 30),
+     style=plot.style_circles, linewidth=math.max(dotSz - 3, 3), offset=-fastP)
+
+// ZigZag Arrows — Slow
+if showZigZag and showSlowArr and not na(phSlow)
+    label.new(bar_index - slowP, phSlow, "▼",
+         style=label.style_label_down, color=arrColSell,
+         textcolor=color.white, size=size.normal, yloc=yloc.price)
+if showZigZag and showSlowArr and not na(plSlow)
+    label.new(bar_index - slowP, plSlow, "▲",
+         style=label.style_label_up, color=arrColBuy,
+         textcolor=color.white, size=size.normal, yloc=yloc.price)
+
+// ZigZag Arrows — Fast
+if showZigZag and showFastArr and not na(phFast)
+    label.new(bar_index - fastP, phFast, "▼",
+         style=label.style_label_down, color=color.new(arrColSell, 30),
+         textcolor=color.white, size=size.small, yloc=yloc.price)
+if showZigZag and showFastArr and not na(plFast)
+    label.new(bar_index - fastP, plFast, "▲",
+         style=label.style_label_up, color=color.new(arrColBuy, 30),
+         textcolor=color.white, size=size.small, yloc=yloc.price)
+
+// ═══════════════════════════════════════════════════════════════
+//  FAIR VALUE GAP (FVG)
+// ═══════════════════════════════════════════════════════════════
+var box[]   fvgBoxArr     = array.new_box()
+var int[]   fvgTypeArr    = array.new_int()
+var float[] fvgTopArr     = array.new_float()
+var float[] fvgBotArr     = array.new_float()
+var int[]   fvgFormBarArr = array.new_int()
+
+fvgGapMin  = atrVal * fvgMinAtr
+bullFVGGap = low[1] - high[3]
+bearFVGGap = low[3] - high[1]
+
+bullFVG = showFVG and bullFVGGap > fvgGapMin and close[2] > open[2]
+bearFVG = showFVG and bearFVGGap > fvgGapMin and close[2] < open[2]
+
+// Draw Bullish FVG
+if bullFVG
+    newFVG = box.new(bar_index - 3, low[1], bar_index, high[3],
+         extend=extend.right, bgcolor=color.new(fvgBullColor, 85),
+         border_color=color.new(fvgBullColor, 40), border_width=1,
+         border_style=line.style_dotted)
+    if showFVGLabel
+        label.new(bar_index - 1, (low[1] + high[3]) / 2, "FVG",
+             style=label.style_label_right, color=color.new(fvgBullColor, 80),
+             textcolor=fvgBullColor, size=size.tiny, yloc=yloc.price)
+    array.push(fvgBoxArr, newFVG)
+    array.push(fvgTypeArr, 1)
+    array.push(fvgTopArr, low[1])
+    array.push(fvgBotArr, high[3])
+    array.push(fvgFormBarArr, bar_index)
+    if array.size(fvgBoxArr) > fvgMaxBoxes
+        box.delete(array.shift(fvgBoxArr))
+        array.shift(fvgTypeArr)
+        array.shift(fvgTopArr)
+        array.shift(fvgBotArr)
+        array.shift(fvgFormBarArr)
+
+// Draw Bearish FVG
+if bearFVG
+    newFVG = box.new(bar_index - 3, low[3], bar_index, high[1],
+         extend=extend.right, bgcolor=color.new(fvgBearColor, 85),
+         border_color=color.new(fvgBearColor, 40), border_width=1,
+         border_style=line.style_dotted)
+    if showFVGLabel
+        label.new(bar_index - 1, (low[3] + high[1]) / 2, "FVG",
+             style=label.style_label_right, color=color.new(fvgBearColor, 80),
+             textcolor=fvgBearColor, size=size.tiny, yloc=yloc.price)
+    array.push(fvgBoxArr, newFVG)
+    array.push(fvgTypeArr, -1)
+    array.push(fvgTopArr, low[3])
+    array.push(fvgBotArr, high[1])
+    array.push(fvgFormBarArr, bar_index)
+    if array.size(fvgBoxArr) > fvgMaxBoxes
+        box.delete(array.shift(fvgBoxArr))
+        array.shift(fvgTypeArr)
+        array.shift(fvgTopArr)
+        array.shift(fvgBotArr)
+        array.shift(fvgFormBarArr)
+
+// FVG Mitigation
+if fvgMitigated and array.size(fvgBoxArr) > 0
+    for i = array.size(fvgBoxArr) - 1 to 0
+        if i < array.size(fvgBoxArr) and bar_index > array.get(fvgFormBarArr, i)
+            fType = array.get(fvgTypeArr, i)
+            fTop  = array.get(fvgTopArr, i)
+            fBot  = array.get(fvgBotArr, i)
+            isMitigated = false
+            if fType == 1
+                isMitigated := low[1] <= fTop
+            if fType == -1
+                isMitigated := high[1] >= fBot
+            if isMitigated
+                box.delete(array.get(fvgBoxArr, i))
+                array.remove(fvgBoxArr, i)
+                array.remove(fvgTypeArr, i)
+                array.remove(fvgTopArr, i)
+                array.remove(fvgBotArr, i)
+                array.remove(fvgFormBarArr, i)
+
+// ═══════════════════════════════════════════════════════════════
+//  ORDER BLOCK (OB)
+// ═══════════════════════════════════════════════════════════════
+var box[]   obBoxArr     = array.new_box()
+var int[]   obTypeArr    = array.new_int()
+var float[] obTopArr     = array.new_float()
+var float[] obBotArr     = array.new_float()
+var int[]   obFormBarArr = array.new_int()
+
+bullImpulse = showOB and close[1] > open[1] and atrVal[1] > 0 and (close[1] - open[1]) > atrVal[1] * obAtrMult
+bearImpulse = showOB and close[1] < open[1] and atrVal[1] > 0 and (open[1] - close[1]) > atrVal[1] * obAtrMult
+
+// Find Bullish OB
+if bullImpulse
+    for j = 2 to obMaxLookback
+        if close[j] < open[j]
+            newOB = box.new(bar_index - j, high[j], bar_index, low[j],
+                 extend=extend.right, bgcolor=color.new(obBullColor, 82),
+                 border_color=color.new(obBullColor, 40), border_width=1,
+                 border_style=line.style_dashed)
+            if showOBLabel
+                label.new(bar_index - j, (high[j] + low[j]) / 2, "OB",
+                     style=label.style_label_right, color=color.new(obBullColor, 80),
+                     textcolor=obBullColor, size=size.tiny, yloc=yloc.price)
+            array.push(obBoxArr, newOB)
+            array.push(obTypeArr, 1)
+            array.push(obTopArr, high[j])
+            array.push(obBotArr, low[j])
+            array.push(obFormBarArr, bar_index)
+            if array.size(obBoxArr) > obMaxBoxes
+                box.delete(array.shift(obBoxArr))
+                array.shift(obTypeArr)
+                array.shift(obTopArr)
+                array.shift(obBotArr)
+                array.shift(obFormBarArr)
+            break
+
+// Find Bearish OB
+if bearImpulse
+    for j = 2 to obMaxLookback
+        if close[j] > open[j]
+            newOB = box.new(bar_index - j, high[j], bar_index, low[j],
+                 extend=extend.right, bgcolor=color.new(obBearColor, 82),
+                 border_color=color.new(obBearColor, 40), border_width=1,
+                 border_style=line.style_dashed)
+            if showOBLabel
+                label.new(bar_index - j, (high[j] + low[j]) / 2, "OB",
+                     style=label.style_label_right, color=color.new(obBearColor, 80),
+                     textcolor=obBearColor, size=size.tiny, yloc=yloc.price)
+            array.push(obBoxArr, newOB)
+            array.push(obTypeArr, -1)
+            array.push(obTopArr, high[j])
+            array.push(obBotArr, low[j])
+            array.push(obFormBarArr, bar_index)
+            if array.size(obBoxArr) > obMaxBoxes
+                box.delete(array.shift(obBoxArr))
+                array.shift(obTypeArr)
+                array.shift(obTopArr)
+                array.shift(obBotArr)
+                array.shift(obFormBarArr)
+            break
+
+// OB Mitigation
+if obMitigated and array.size(obBoxArr) > 0
+    for i = array.size(obBoxArr) - 1 to 0
+        if i < array.size(obBoxArr) and bar_index > array.get(obFormBarArr, i)
+            oType = array.get(obTypeArr, i)
+            oTop  = array.get(obTopArr, i)
+            oBot  = array.get(obBotArr, i)
+            isMitigated = false
+            if oType == 1
+                isMitigated := low[1] <= oTop
+            if oType == -1
+                isMitigated := high[1] >= oBot
+            if isMitigated
+                box.delete(array.get(obBoxArr, i))
+                array.remove(obBoxArr, i)
+                array.remove(obTypeArr, i)
+                array.remove(obTopArr, i)
+                array.remove(obBotArr, i)
+                array.remove(obFormBarArr, i)
+
+// ═══════════════════════════════════════════════════════════════
+//  VOLUME IMBALANCE
+// ═══════════════════════════════════════════════════════════════
+volVal     = nz(volume, 0)
+volAvg     = ta.sma(volVal, volPeriod)
+isVolValid = showVol and volAvg > 0
+volRatio   = isVolValid ? volVal / volAvg : 0.0
+isHighVol  = isVolValid and volRatio >= volMult
+
+isHighVolBull = isHighVol and close > open
+isHighVolBear = isHighVol and close < open
+
+bgcolor(isHighVolBull ? color.new(volBullColor, 92) : na, title="Vol Bull BG")
+bgcolor(isHighVolBear ? color.new(volBearColor, 92) : na, title="Vol Bear BG")
+
+plotshape(isHighVolBull, "Vol Bull", shape.diamond, location.belowbar, volBullColor, size=size.tiny)
+plotshape(isHighVolBear, "Vol Bear", shape.diamond, location.abovebar, volBearColor, size=size.tiny)
+
+// ═══════════════════════════════════════════════════════════════
+//  CONFLUENCE SCORE
+// ═══════════════════════════════════════════════════════════════
+// Check price in FVG zone
+inBullFVGZone = false
+inBearFVGZone = false
+if array.size(fvgTopArr) > 0
+    for i = 0 to array.size(fvgTopArr) - 1
+        if i < array.size(fvgTopArr)
+            if close >= array.get(fvgBotArr, i) and close <= array.get(fvgTopArr, i)
+                if array.get(fvgTypeArr, i) == 1
+                    inBullFVGZone := true
+                if array.get(fvgTypeArr, i) == -1
+                    inBearFVGZone := true
+
+// Check price in OB zone
+inBullOBZone = false
+inBearOBZone = false
+if array.size(obTopArr) > 0
+    for i = 0 to array.size(obTopArr) - 1
+        if i < array.size(obTopArr)
+            if close >= array.get(obBotArr, i) and close <= array.get(obTopArr, i)
+                if array.get(obTypeArr, i) == 1
+                    inBullOBZone := true
+                if array.get(obTypeArr, i) == -1
+                    inBearOBZone := true
+
+// Score
+confBull = 0
+confBear = 0
+if bias == 1
+    confBull += 1
+if bias == -1
+    confBear += 1
+if lastSpikeDir == 1
+    confBull += 1
+if lastSpikeDir == -1
+    confBear += 1
+if inBullFVGZone
+    confBull += 1
+if inBearFVGZone
+    confBear += 1
+if inBullOBZone
+    confBull += 1
+if inBearOBZone
+    confBear += 1
+if isHighVolBull
+    confBull += 1
+if isHighVolBear
+    confBear += 1
+
+// Confluence Background Glow
+bgcolor(showConfBG and confBull >= 4 ? color.new(buyColor, 95) : na, title="High Bull Confluence")
+bgcolor(showConfBG and confBear >= 4 ? color.new(sellColor, 95) : na, title="High Bear Confluence")
+
+// ═══════════════════════════════════════════════════════════════
+//  ALERTS
+// ═══════════════════════════════════════════════════════════════
+alertcondition(bullBreak, "Bullish BOS/CHoCH", "Bullish market structure break")
+alertcondition(bearBreak, "Bearish BOS/CHoCH", "Bearish market structure break")
+alertcondition(isCHoCHBull, "Bullish CHoCH", "CHoCH Bullish detected")
+alertcondition(isCHoCHBear, "Bearish CHoCH", "CHoCH Bearish detected")
+alertcondition(buySig, "BUY Signal", "BUY signal")
+alertcondition(sellSig, "SELL Signal", "SELL signal")
+alertcondition(bullSpike, "Bullish Spike", "Bullish spike detected")
+alertcondition(bearSpike, "Bearish Spike", "Bearish spike detected")
+alertcondition(not na(phSlow), "ZZ Swing High Slow", "Slow ZigZag Swing High")
+alertcondition(not na(plSlow), "ZZ Swing Low Slow", "Slow ZigZag Swing Low")
+alertcondition(not na(phFast), "ZZ Swing High Fast", "Fast ZigZag Swing High")
+alertcondition(not na(plFast), "ZZ Swing Low Fast", "Fast ZigZag Swing Low")
+alertcondition(bullFVG, "Bullish FVG", "Bullish Fair Value Gap detected")
+alertcondition(bearFVG, "Bearish FVG", "Bearish Fair Value Gap detected")
+alertcondition(bullImpulse, "Bullish OB", "Bullish Order Block formed")
+alertcondition(bearImpulse, "Bearish OB", "Bearish Order Block formed")
+alertcondition(isHighVolBull, "High Bull Vol", "High bullish volume")
+alertcondition(isHighVolBear, "High Bear Vol", "High bearish volume")
+alertcondition(confBull >= 4, "Bull Confluence", "4+ bullish signals aligned")
+alertcondition(confBear >= 4, "Bear Confluence", "4+ bearish signals aligned")
+
+// ═══════════════════════════════════════════════════════════════
+//  INFO TABLE + CONFLUENCE DASHBOARD
+// ═══════════════════════════════════════════════════════════════
+if showTbl and barstate.islast
+    var tbl = table.new(position.top_right, 2, 14, bgcolor=color.new(color.black, 85), border_color=color.gray, border_width=1)
+
+    tbl.cell(0, 0, "ALL-IN-ONE v3", text_color=color.yellow, text_size=size.small, bgcolor=color.new(color.gray, 70))
+    tbl.cell(1, 0, "STATUS", text_color=color.yellow, text_size=size.small, bgcolor=color.new(color.gray, 70))
+
+    tbl.cell(0, 1, "MS Bias", text_color=color.white, text_size=size.tiny)
+    tbl.cell(1, 1, bias == 1 ? "BULL" : bias == -1 ? "BEAR" : "NEUTRAL",
+         text_color=bias == 1 ? buyColor : bias == -1 ? sellColor : color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 2, "HTF Trend", text_color=color.white, text_size=size.tiny)
+    tbl.cell(1, 2, useHTF ? (htfBull ? "BULL ↑" : "BEAR ↓") : "OFF",
+         text_color=htfBull ? buyColor : htfBear ? sellColor : color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 3, "Spike", text_color=color.white, text_size=size.tiny)
+    spikeTxt = lastSpikeDir == 1 ? "▲ BULL" : lastSpikeDir == -1 ? "▼ BEAR" : showSpikes ? "READY" : "OFF"
+    tbl.cell(1, 3, spikeTxt,
+         text_color=lastSpikeDir == 1 ? spikeUpColor : lastSpikeDir == -1 ? spikeDnColor : color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 4, "ZigZag", text_color=color.white, text_size=size.tiny)
+    tbl.cell(1, 4, showZigZag ? "S" + str.tostring(slowP) + " F" + str.tostring(fastP) : "OFF",
+         text_color=showZigZag ? colLnSlow : color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 5, "FVG", text_color=color.white, text_size=size.tiny)
+    fvgTxt = inBullFVGZone ? "BULL ZONE" : inBearFVGZone ? "BEAR ZONE" : showFVG ? str.tostring(array.size(fvgBoxArr)) + " active" : "OFF"
+    tbl.cell(1, 5, fvgTxt,
+         text_color=inBullFVGZone ? fvgBullColor : inBearFVGZone ? fvgBearColor : color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 6, "Order Block", text_color=color.white, text_size=size.tiny)
+    obTxt = inBullOBZone ? "BULL ZONE" : inBearOBZone ? "BEAR ZONE" : showOB ? str.tostring(array.size(obBoxArr)) + " active" : "OFF"
+    tbl.cell(1, 6, obTxt,
+         text_color=inBullOBZone ? obBullColor : inBearOBZone ? obBearColor : color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 7, "Volume", text_color=color.white, text_size=size.tiny)
+    volTxt = isHighVolBull ? "HIGH BULL" : isHighVolBear ? "HIGH BEAR" : showVol ? str.tostring(volRatio, "#.0") + "x" : "OFF"
+    tbl.cell(1, 7, volTxt,
+         text_color=isHighVolBull ? volBullColor : isHighVolBear ? volBearColor : color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 8, "Strict", text_color=color.white, text_size=size.tiny)
+    tbl.cell(1, 8, useStrict ? "ON" : "OFF", text_color=color.white, text_size=size.tiny)
+
+    tbl.cell(0, 9, "──────────", text_color=color.gray, text_size=size.tiny)
+    tbl.cell(1, 9, "──────────", text_color=color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 10, "CONFLUENCE", text_color=color.yellow, text_size=size.small)
+    tbl.cell(1, 10, "B:" + str.tostring(confBull) + " | S:" + str.tostring(confBear),
+         text_color=confBull > confBear ? buyColor : confBear > confBull ? sellColor : color.gray, text_size=size.small)
+
+    maxConf = math.max(confBull, confBear)
+    stars = maxConf >= 5 ? "★★★★★" : maxConf >= 4 ? "★★★★☆" : maxConf >= 3 ? "★★★☆☆" : maxConf >= 2 ? "★★☆☆☆" : maxConf >= 1 ? "★☆☆☆☆" : "☆☆☆☆☆"
+    tbl.cell(0, 11, "Strength", text_color=color.white, text_size=size.tiny)
+    tbl.cell(1, 11, stars,
+         text_color=maxConf >= 4 ? color.lime : maxConf >= 3 ? color.green : maxConf >= 2 ? color.yellow : color.gray, text_size=size.tiny)
+
+    dir = confBull > confBear ? "▲ BULLISH" : confBear > confBull ? "▼ BEARISH" : "◆ NEUTRAL"
+    tbl.cell(0, 12, "Signal", text_color=color.white, text_size=size.tiny)
+    tbl.cell(1, 12, dir,
+         text_color=confBull > confBear ? buyColor : confBear > confBull ? sellColor : color.gray, text_size=size.tiny)
+
+    tbl.cell(0, 13, "Risk", text_color=color.white, text_size=size.tiny)
+    riskTxt = maxConf >= 4 ? "HIGH CONF" : maxConf >= 3 ? "MODERATE" : maxConf >= 2 ? "LOW" : "NO SIGNAL"
+    tbl.cell(1, 13, riskTxt,
+         text_color=maxConf >= 4 ? color.lime : maxConf >= 3 ? color.green : maxConf >= 2 ? color.yellow : color.red, text_size=size.tiny)
